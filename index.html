@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>TJ Jatibening Cawang</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TJ Bekasi">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B1A2B">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#0B1A2B;--p:rgba(255,255,255,.08);--t:#F5F7FA;--m:#8FA3BA;--a:#4DB6FF;--g:#34D399;--y:#FFB84D;--r:#FF7A7A}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(160deg,#0B1A2B,#10304F) fixed;color:var(--t);font:15px -apple-system,Helvetica,sans-serif;
+ padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 20px);min-height:100vh}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:17px;margin:0;flex:1}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--r)}
+#st{font-size:12px;color:var(--m);margin:4px 0 10px;min-height:16px}
+.tabs{display:flex;gap:6px;margin-bottom:6px}
+.tabs button{flex:1;border:0;border-radius:10px;padding:9px 0;background:var(--p);color:var(--m);font:600 13px inherit;font-family:inherit}
+.tabs button.on{background:var(--a);color:#06223A}
+h2{font-size:12px;color:var(--m);letter-spacing:.06em;margin:16px 0 6px;display:flex;justify-content:space-between}
+.c{background:var(--p);border-radius:16px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.eta{font:700 32px ui-monospace,Menlo,monospace;min-width:96px}
+.m{flex:1;font-size:12px;color:var(--a);min-width:0}.m b{color:var(--t);font-size:13px;display:block}
+.m i{display:block;font-style:normal;color:var(--m);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r{background:var(--a);color:#06223A;font-weight:700;border-radius:6px;padding:2px 8px;font-size:12px}
+.e{color:var(--m);font-size:13px;padding:6px 2px}.w{color:var(--y)}.x{color:var(--r)}
+details{margin-top:22px;color:var(--m);font-size:13px}
+summary{cursor:pointer}
+label{display:block;margin:10px 0 2px}
+input[type=text]{width:100%;padding:9px;border-radius:10px;border:0;background:var(--p);color:var(--t);font-size:15px}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px}
+button.s{border:0;border-radius:10px;padding:9px 14px;background:var(--a);color:#06223A;font-weight:700;font-family:inherit}
+footer{margin-top:18px;font-size:10px;color:var(--m);text-align:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Transjakarta Jatibening ⇄ Cawang</h1><span id="dot"></span></header>
+<div id="st">menghubungkan…</div>
+<div class="tabs" id="tabs">
+ <button data-m="both">Dua arah</button><button data-m="jc">Ke Cawang</button><button data-m="cj">Ke Jatibening</button>
+</div>
+<section id="sjc"><h2><span>JATIBENING → CAWANG</span><span id="hjc"></span></h2><div id="jc"></div></section>
+<section id="scj"><h2><span>CAWANG → JATIBENING</span><span id="hcj"></span></h2><div id="cj"></div></section>
+<details>
+ <summary>Pengaturan</summary>
+ <label for="ka">Kata kunci halte Jatibening (pisahkan dengan koma)</label>
+ <input type="text" id="ka" autocapitalize="off">
+ <label for="kb">Kata kunci halte Cawang</label>
+ <input type="text" id="kb" autocapitalize="off">
+ <label for="kr">Awalan rute</label>
+ <input type="text" id="kr" autocapitalize="off">
+ <div class="row"><button class="s" id="save">Simpan</button><label style="margin:0"><input type="checkbox" id="wake" checked> Layar tetap menyala</label></div>
+</details>
+<footer>Dev By Rizky • ETA dari feed Transjakarta, bukan jadwal resmi</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<script>
+var DEF={a:"jatibening",b:"cawang",r:"B41,B21"};
+function load(k,d){try{var v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}}
+function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+var CFG={a:load("tj_a",DEF.a),b:load("tj_b",DEF.b),r:load("tj_r",DEF.r)},mode=load("tj_mode","both");
+function list(s){return String(s).split(",").map(function(x){return x.trim().toLowerCase()}).filter(Boolean)}
+var $=function(i){return document.getElementById(i)};
+var buses={},total=0,watched=0,state="menghubungkan…",err="",lastMsg=0,client=null;
+function num(v){v=Number(v);return isFinite(v)?v:NaN}
+function clean(s){return String(s||"").replace(/^[^-]*-\s*/,"")}
+function nm(s){return String((s&&s.name)||"").toLowerCase()}
+function find(st,keys,from){for(var i=from||0;i<st.length;i++)for(var k=0;k<keys.length;k++)if(nm(st[i]).indexOf(keys[k])>=0)return i;return -1}
+function onMsg(topic,buf){
+ total++;var o;try{o=JSON.parse(buf.toString())}catch(e){return}
+ var code=String(o.route_code||"").toUpperCase(),ok=false,R=list(CFG.r).map(function(x){return x.toUpperCase()});
+ for(var i=0;i<R.length;i++)if(code.indexOf(R[i])===0)ok=true;
+ if(!ok)return;lastMsg=Date.now();
+ var id=String(o.bus_body_no||String(topic).split("/").pop());
+ buses[id]={bus:id,route:code,t:Date.now(),curr:clean(o.curr_stops),next:clean(o.next_stops),stops:Array.isArray(o.stops)?o.stops:null};
+ watched=Object.keys(buses).length}
+function analyse(){
+ var now=Date.now(),jc=[],cj=[],A=list(CFG.a),B=list(CFG.b);
+ for(var id in buses){var b=buses[id];if(now-b.t>90000||!b.stops)continue;
+  var base={bus:b.bus,route:b.route,curr:b.curr,next:b.next};
+  var a=find(b.stops,A);if(a>=0&&find(b.stops,B,a+1)>=0){var e=num(b.stops[a].eta);jc.push(Object.assign({stop:clean(b.stops[a].name),away:a,eta:isFinite(e)?e:null},base))}
+  var c=find(b.stops,B);if(c>=0&&find(b.stops,A,c+1)>=0){var f=num(b.stops[c].eta);cj.push(Object.assign({stop:clean(b.stops[c].name),away:c,eta:isFinite(f)?f:null},base))}}
+ function k(x){return x.eta===null?9999+x.away:x.eta}
+ jc.sort(function(x,y){return k(x)-k(y)});cj.sort(function(x,y){return k(x)-k(y)});return{jc:jc,cj:cj}}
+function card(b){
+ var cls=b.eta===null?"":b.eta<=3?"x":b.eta<=7?"w":"";
+ var t=b.eta===null?"–":b.eta<=0?"tiba":b.eta+" mnt";
+ return '<div class="c"><div class="eta '+cls+'">'+t+'</div><div class="m"><b>'+b.bus+' • '+b.away+' halte lagi</b><i>'+(b.curr?"di "+b.curr:"")+(b.next?" → "+b.next:"")+'</i></div><div class="r">'+b.route+'</div></div>'}
+function fill(id,hid,l){
+ $(id).innerHTML=l.length?l.map(card).join(""):'<div class="e">Belum ada bus menuju halte</div>';
+ $(hid).textContent=l.length?l[0].stop:""}
+function render(){
+ var a=analyse();fill("jc","hjc",a.jc);fill("cj","hcj",a.cj);
+ $("sjc").style.display=mode==="cj"?"none":"";$("scj").style.display=mode==="jc"?"none":"";
+ var age=lastMsg?Math.round((Date.now()-lastMsg)/1000):null,live=state==="tersambung"&&age!==null&&age<30;
+ $("dot").style.background=live?"var(--g)":state==="tersambung"?"var(--y)":"var(--r)";
+ $("st").innerHTML=state+" • pesan: "+total+" • bus dipantau: "+watched+(age!==null?" • update "+age+" dtk lalu":"")+(err?' • <span class="x">'+err+"</span>":"")}
+function connect(){
+ if(typeof mqtt==="undefined"){err="mqtt.js gagal dimuat (cek internet)";return}
+ client=mqtt.connect("wss://mqtt.tj.co.id:8084/mqtt",{clientId:"tjweb_"+Math.random().toString(16).slice(2,10),keepalive:60,reconnectPeriod:3000,connectTimeout:10000,clean:true});
+ client.on("connect",function(){state="tersambung";err="";client.subscribe("/mobile_armada/#")});
+ client.on("reconnect",function(){state="menyambung ulang…"});
+ client.on("close",function(){state="terputus"});
+ client.on("error",function(e){err=String(e&&e.message||e)});
+ client.on("message",onMsg)}
+function setTabs(){Array.prototype.forEach.call($("tabs").children,function(b){b.className=b.getAttribute("data-m")===mode?"on":""})}
+$("tabs").addEventListener("click",function(e){var m=e.target.getAttribute("data-m");if(m){mode=m;store("tj_mode",m);setTabs();render()}});
+$("ka").value=CFG.a;$("kb").value=CFG.b;$("kr").value=CFG.r;
+$("save").addEventListener("click",function(){CFG={a:$("ka").value||DEF.a,b:$("kb").value||DEF.b,r:$("kr").value||DEF.r};store("tj_a",CFG.a);store("tj_b",CFG.b);store("tj_r",CFG.r);buses={};watched=0;render()});
+var lock=null;
+function wake(){try{if($("wake").checked&&navigator.wakeLock&&document.visibilityState==="visible")navigator.wakeLock.request("screen").then(function(l){lock=l}).catch(function(){})}catch(e){}}
+$("wake").addEventListener("change",function(){if(!this.checked&&lock){try{lock.release()}catch(e){}lock=null}else wake()});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){wake();if(client&&!client.connected)client.reconnect()}});
+setTabs();connect();wake();setInterval(render,1500);render();
+</script>
+</body>
+</html>
