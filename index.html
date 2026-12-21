@@ -55,16 +55,18 @@ footer{margin-top:18px;font-size:10px;color:var(--m);text-align:center}
  <input type="text" id="kb" autocapitalize="off">
  <label for="kr">Awalan rute</label>
  <input type="text" id="kr" autocapitalize="off">
- <div class="row"><button class="s" id="save">Simpan</button><label style="margin:0"><input type="checkbox" id="wake" checked> Layar tetap menyala</label></div>
+ <div class="row"><button class="s" id="save">Simpan</button><button class="s" id="test" style="background:#FFB84D">Tes koneksi</button></div>
+ <div id="tres" class="e"></div>
+ <div class="row"><label style="margin:0"><input type="checkbox" id="wake" checked> Layar tetap menyala</label></div>
 </details>
 <footer>Dev By Rizky • ETA dari feed Transjakarta, bukan jadwal resmi</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
 <script>
-var DEF={a:"jatibening",b:"cawang",r:"B41,B21"};
+var DEF={a:"jatibening",b:"cawang",r:"B11,B21,B41"};
 function load(k,d){try{var v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}}
 function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-var CFG={a:load("tj_a",DEF.a),b:load("tj_b",DEF.b),r:load("tj_r",DEF.r)},mode=load("tj_mode","both");
+var CFG={a:load("tj_a2",DEF.a),b:load("tj_b2",DEF.b),r:load("tj_r2",DEF.r)},mode=load("tj_mode","both");
 function list(s){return String(s).split(",").map(function(x){return x.trim().toLowerCase()}).filter(Boolean)}
 var $=function(i){return document.getElementById(i)};
 var buses={},total=0,watched=0,state="menghubungkan…",err="",lastMsg=0,client=null;
@@ -112,11 +114,20 @@ function connect(){
 function setTabs(){Array.prototype.forEach.call($("tabs").children,function(b){b.className=b.getAttribute("data-m")===mode?"on":""})}
 $("tabs").addEventListener("click",function(e){var m=e.target.getAttribute("data-m");if(m){mode=m;store("tj_mode",m);setTabs();render()}});
 $("ka").value=CFG.a;$("kb").value=CFG.b;$("kr").value=CFG.r;
-$("save").addEventListener("click",function(){CFG={a:$("ka").value||DEF.a,b:$("kb").value||DEF.b,r:$("kr").value||DEF.r};store("tj_a",CFG.a);store("tj_b",CFG.b);store("tj_r",CFG.r);buses={};watched=0;render()});
+$("save").addEventListener("click",function(){CFG={a:$("ka").value||DEF.a,b:$("kb").value||DEF.b,r:$("kr").value||DEF.r};store("tj_a2",CFG.a);store("tj_b2",CFG.b);store("tj_r2",CFG.r);buses={};watched=0;render()});
 var lock=null;
 function wake(){try{if($("wake").checked&&navigator.wakeLock&&document.visibilityState==="visible")navigator.wakeLock.request("screen").then(function(l){lock=l}).catch(function(){})}catch(e){}}
 $("wake").addEventListener("change",function(){if(!this.checked&&lock){try{lock.release()}catch(e){}lock=null}else wake()});
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){wake();if(client&&!client.connected)client.reconnect()}});
+$("test").addEventListener("click",function(){
+ var out=$("tres");out.textContent="menguji…";var t0=Date.now(),done=false;
+ function fin(m){if(done)return;done=true;out.textContent=m+" ("+(Date.now()-t0)+" ms)"}
+ try{var w=new WebSocket("wss://mqtt.tj.co.id:8084/mqtt","mqtt");
+  w.onopen=function(){fin("BERHASIL: koneksi WebSocket terbuka, jaringan dan broker bisa dijangkau");try{w.close()}catch(e){}};
+  w.onerror=function(){fin("GAGAL: tidak bisa terbuka. Coba jaringan lain (hotspot/data seluler) untuk membedakan blokir jaringan atau penolakan broker")};
+  w.onclose=function(e){fin("DITUTUP kode "+e.code)};
+  setTimeout(function(){fin("TIMEOUT 10 dtk: kemungkinan port diblokir jaringan ini");try{w.close()}catch(e){}},10000)}
+ catch(e){fin("ERROR: "+e)}});
 setTabs();connect();wake();setInterval(render,1500);render();
 </script>
 </body>
